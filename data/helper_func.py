@@ -1,104 +1,148 @@
-'''
-This file read 1 million data from the original data, and then map the original user id and anime id
-to a new id start from 0.
-then we use dictionary and list to record these mapping: old id->new id; new id ->old id
-so that we can do:
-given user_id, we can find new_id= dict[user_id] , and see the rating_matrix[new_id] which represent the users' rating on
-different movie
-'''
+"""
+Helper functions for anime recommendation system.
 
-import pandas as pd
-import numpy as np
+This module provides utility functions for:
+- Mapping between original IDs and internal indices
+- Retrieving anime information
+- Getting user preferences
+"""
+
+from typing import List, Tuple, Optional
 import pickle
 
-
-'''
-rating_file = pd.read_csv('rating.csv')
-rating_file = rating_file[rating_file['rating']!=-1]
-rating_file = rating_file.head(1000000)
+import numpy as np
+import pandas as pd
 
 
-user_old_to_new = {}
-user_new_to_old = []
-user_id = 0
-anime_old_to_new = {}
-anime_new_to_old = []
-anime_id = 0
-
-for index,row in rating_file.iterrows():
-    #print(user_new_to_old, row['user_id'])
-    if row['user_id'] not in user_old_to_new:
-        user_old_to_new[row['user_id']] = user_id
-        user_id+=1
-        user_new_to_old.append(row['user_id'])
-    if row['anime_id'] not in anime_old_to_new:
-        anime_old_to_new[row['anime_id']] = anime_id
-        anime_id+=1
-        anime_new_to_old.append(row['anime_id'])
-
-user_new_to_old = np.array(user_new_to_old)
-anime_new_to_old = np.array(anime_new_to_old)
-with open('user_old_to_new.pkl','wb') as f:
-    pickle.dump(user_old_to_new,f,pickle.HIGHEST_PROTOCOL)
-print("1/4")
-with open('anime_old_to_new.pkl','wb') as f:
-    pickle.dump(anime_old_to_new,f,pickle.HIGHEST_PROTOCOL)
-print("2/4")
-np.save("user_new_to_old.npy",user_new_to_old)
-print("3/4")
-np.save("anime_new_to_old.npy",anime_new_to_old)
-print("done")
-'''
+# Constants for file paths
+DATA_DIR = "data"
+ANIME_CSV = f"{DATA_DIR}/anime.csv"
+RATING_CSV = f"{DATA_DIR}/rating.csv"
+USER_OLD_TO_NEW_PKL = f"{DATA_DIR}/user_old_to_new.pkl"
+ANIME_OLD_TO_NEW_PKL = "anime_old_to_new.pkl"
+USER_NEW_TO_OLD_NPY = f"{DATA_DIR}/user_new_to_old.npy"
+ANIME_NEW_TO_OLD_NPY = f"{DATA_DIR}/anime_new_to_old.npy"
 
 
-def get_anime_name(id):
-    file = pd.read_csv('data/anime.csv')
-    file = file[file['anime_id']==id]
-    for index,row in file.iterrows():
-        return row['name']
+def get_anime_name(anime_id: int) -> Optional[str]:
+    """
+    Get the name of an anime by its original ID.
+
+    Args:
+        anime_id: The original anime ID from the dataset.
+
+    Returns:
+        The name of the anime, or None if not found.
+    """
+    anime_df = pd.read_csv(ANIME_CSV)
+    anime_row = anime_df[anime_df["anime_id"] == anime_id]
+    
+    for _, row in anime_row.iterrows():
+        return row["name"]
+    
+    return None
 
 
-def get_user_like(id):
-    file = pd.read_csv('data/rating.csv')
-    #print(file.head(100))
-    file = file[file['user_id']==id]
-    file = file[file['rating']!=-1]
-    #print(file.head(10))
-    like_anime = []
-    for index,row in file.iterrows():
-        like_anime.append([row['anime_id'],row['rating']])
-    like_anime = sorted(like_anime,key=lambda x:x[1],reverse=True)
-    like_anime_name = [get_anime_name(i[0]) for i in like_anime]
-    print("we find out that you like:",like_anime_name)
-    return like_anime,like_anime_name
+def get_user_like(user_id: int) -> Tuple[List[List[int]], List[str]]:
+    """
+    Get the list of anime that a user likes, sorted by rating.
+
+    Args:
+        user_id: The original user ID.
+
+    Returns:
+        A tuple containing:
+        - List of [anime_id, rating] pairs sorted by rating (descending)
+        - List of anime names
+    """
+    rating_df = pd.read_csv(RATING_CSV)
+    user_ratings = rating_df[rating_df["user_id"] == user_id]
+    user_ratings = user_ratings[user_ratings["rating"] != -1]
+
+    liked_anime = []
+    for _, row in user_ratings.iterrows():
+        liked_anime.append([row["anime_id"], row["rating"]])
+
+    # Sort by rating in descending order
+    liked_anime = sorted(liked_anime, key=lambda x: x[1], reverse=True)
+    liked_anime_names = [get_anime_name(anime[0]) for anime in liked_anime]
+
+    print(f"We found that you like: {liked_anime_names}")
+    return liked_anime, liked_anime_names
 
 
-def get_anime_old_id(id):
-    dict = np.load('data/anime_new_to_old.npy')
-    return dict[id]
+def get_anime_old_id(new_id: int) -> int:
+    """
+    Convert internal anime index to original anime ID.
+
+    Args:
+        new_id: The internal index used in the rating matrix.
+
+    Returns:
+        The original anime ID.
+    """
+    mapping = np.load(ANIME_NEW_TO_OLD_NPY)
+    return int(mapping[new_id])
 
 
-def get_user_old_id(id):
-    dict = np.load('data/user_new_to_old.npy')
-    return dict[id]
+def get_user_old_id(new_id: int) -> int:
+    """
+    Convert internal user index to original user ID.
+
+    Args:
+        new_id: The internal index used in the rating matrix.
+
+    Returns:
+        The original user ID.
+    """
+    mapping = np.load(USER_NEW_TO_OLD_NPY)
+    return int(mapping[new_id])
 
 
-def isIn(id):
-    with open('data/user_old_to_new.pkl','rb') as f:
-        dict = pickle.load(f)
-        return id in dict
+def is_user_in_database(user_id: int) -> bool:
+    """
+    Check if a user exists in the database.
+
+    Args:
+        user_id: The original user ID to check.
+
+    Returns:
+        True if the user exists, False otherwise.
+    """
+    with open(USER_OLD_TO_NEW_PKL, "rb") as f:
+        user_mapping = pickle.load(f)
+        return user_id in user_mapping
 
 
-def get_user_new_id(id):
-    with open('data/user_old_to_new.pkl','rb') as f:
-        dict = pickle.load(f)
-        return dict[id]
+# Alias for backward compatibility
+isIn = is_user_in_database
 
 
-def get_anime_new_id(id):
-    with open('anime_old_to_new.pkl','rb') as f:
-        dict = pickle.load(f)
-        return dict[f]
+def get_user_new_id(user_id: int) -> int:
+    """
+    Convert original user ID to internal index.
+
+    Args:
+        user_id: The original user ID.
+
+    Returns:
+        The internal index used in the rating matrix.
+    """
+    with open(USER_OLD_TO_NEW_PKL, "rb") as f:
+        user_mapping = pickle.load(f)
+        return user_mapping[user_id]
 
 
+def get_anime_new_id(anime_id: int) -> int:
+    """
+    Convert original anime ID to internal index.
 
+    Args:
+        anime_id: The original anime ID.
+
+    Returns:
+        The internal index used in the rating matrix.
+    """
+    with open(ANIME_OLD_TO_NEW_PKL, "rb") as f:
+        anime_mapping = pickle.load(f)
+        return anime_mapping[anime_id]

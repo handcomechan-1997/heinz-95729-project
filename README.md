@@ -1,58 +1,191 @@
-# Final-Project
-We are team ML-Anime, Team members are Tiancheng Chen and Tianyi Wang.
-The final ensemble model is in **ensemble_model.py**
-## Data Description
-The data is from Kaggle.
-www.kaggle.com/CooperUnion/anime-recommendations-database
-</br>
-It contains two parts: one is anime.csv, which has the information of 12292 animes including anime's name, type, genre and etc..
-</br>
-The other one is rating.csv, it contains more than 7 million rating records, The rating is from 1 to 10, if there's a -1 in the file, it means the value is missing.
-</br>
-**Due to the file size limitation, we can't upload the rating file into github.**
-## Recommender System
-We need to first preprocess the data and then we explore different algorithms and generated the data we need(e.g. the predicted rating matrix) for the ensemble model. 
-At last we implemented the ensemble model.
-### Data preprocessing
-#### Step 1: Generate rating matrix
-see **rating_matrix.py**
-</br>
-In this file, it first ignore those rows with rating = -1. And then it reads the top 1 million rows. Considering the time and computing power we have, we reduce the sample size from over 7 million to 1 million.
-After running this file, we save the rating matrix into a numpy form **rating_matrix1000000.npy**
-</br>
-#### Step 2: Save mapping information
-see **save_dict.py**
-After generating a rating matrix, we assign new id to both anime and user, so we need to keep those mapping information, we save those mapping information to **user_old_to_new.pkl, anime_old_to_new.pkl, user_new_to_old.npy,anime_new_to_old.npy**
-#### Step 3: Generate anime attribute matrix and save the corresponding mapping.
-see **model/content_based.py**
-In this file, we vectorize the anime based on its type and genre, we also assign a new id to the anime according to its sequence of occurance in the file. We save the anime attribute in **anime_attribute.npy**, save the new mapping information in
-** anime_old_to_new_content.pkl and anime_new_to_old_content.npy**
-#### Step 4: Define Helper function
-see **helper_func.py**
-</br>
-Helper function help us quickly find the mapping between new id and old id. Also, it reads the rating matrix and know what anime user like given the user id.
-### Algorithm Exploration
-After preprocessing the data and prepare the rating matrix and anime attribute matrix, we can start our exploration on different algorithms.
-#### content-based recommendation
-see **model/content_based_recommendation.py**
-This file first read anime attribute, and ask for a input of user_id x. It call helper_func to get the index of the anime that user x like, and then compute the cosine similarity of it with each anime. Then 
-return the 5 most similar anime.
-#### Collabarotive filtering
-##### SVD & NMF & KNN
-see **surprise_nmf.py**
-</br>
-We implement these three methods using a python library scikit-surprise. and evaluate these three methods using RMSE and MAE.
-##### Funk MF & Regularized MF
-see **Tensorflow_MF.py**
-</br>
-We implement these two methods using tensorflow. After running for 50 epochs, we save the predicted rating matrix as **BestMFModel.npy**
-#### Association Rule
-##### FP-Growth
-see **model/FP Growth.py**
-It read the rating matrix but with only **top 30** anime which has the most rating records.(Since it is extremely time-comsuming to run fp-growth with more anime and we cannot get result)
-we save the rules in **ruleBase.pkl**
-### Ensemble model
-The Ensemble can make recommendation based on Collaborative filtering by reading predicted rating matrix. It make recommendation based on content-based filtering by calling content_based_recommendation.
-It can make recommendation based on association rule by searching rules in rule base.
-User are asked to input his/her id, then we search if we have the previous rating record of this user.If yes, the model can make recommendation based on content-based filtering and collaborative filtering.If no, the user is required to first select some anime he/she like, then we can make recommendation based on content-based filtering and association rule.
-**In other words, the model can make recommendation to both users with previous rating record and users without rating records**
+# Anime Recommendation System
+
+An ensemble recommendation system for anime, combining multiple recommendation strategies to provide personalized suggestions.
+
+**Team ML-Anime**: Tiancheng Chen & Tianyi Wang
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Project Structure](#project-structure)
+- [Data](#data)
+- [Recommendation Algorithms](#recommendation-algorithms)
+- [Installation](#installation)
+- [Usage](#usage)
+- [File Descriptions](#file-descriptions)
+
+## Overview
+
+This project implements an ensemble anime recommendation system that combines three different recommendation approaches:
+
+1. **Content-Based Filtering** - Recommends anime similar to what users have liked based on genre and type features
+2. **Collaborative Filtering** - Uses matrix factorization to predict user preferences from rating patterns
+3. **Association Rules** - Discovers patterns of anime that are frequently liked together using FP-Growth
+
+The system handles both existing users (with rating history) and new users (cold start problem) by dynamically selecting the appropriate strategy.
+
+## Project Structure
+
+```
+.
+├── data/                           # Data processing module
+│   ├── __init__.py
+│   ├── helper_func.py             # Utility functions for ID mapping and data retrieval
+│   ├── rating_matrix.py           # Rating matrix generation
+│   ├── save_dict.py               # ID mapping dictionary generation
+│   ├── top_anime.py               # Top anime extraction
+│   ├── anime.csv                  # Anime metadata
+│   └── mapping/                   # Pre-computed ID mappings
+│
+├── model/                          # Recommendation algorithms
+│   ├── __init__.py
+│   ├── content_based.py           # Content-based feature extraction
+│   ├── content_based_recommendation.py  # Content-based recommendations
+│   ├── tensorflow_mf.py           # Matrix factorization with TensorFlow
+│   ├── surprise_nmf.py            # Collaborative filtering (SVD, NMF, KNN)
+│   └── fp_growth.py               # Association rule mining
+│
+├── ensemble_model.py              # Main ensemble recommendation system
+├── api/                           # REST API (Node.js)
+├── web/                           # Web frontend
+└── README.md
+```
+
+## Data
+
+The dataset is from [Kaggle's Anime Recommendations Database](https://www.kaggle.com/CooperUnion/anime-recommendations-database).
+
+### Dataset Components
+
+| File | Description |
+|------|-------------|
+| `anime.csv` | Metadata for 12,292 anime (name, type, genre, etc.) |
+| `rating.csv` | 7+ million user ratings (scale: 1-10, -1 = missing) |
+
+> **Note**: Due to file size limitations, the rating file is not included in this repository.
+
+## Recommendation Algorithms
+
+### 1. Content-Based Filtering
+
+- Vectorizes anime based on **genre** and **type** attributes
+- Uses **cosine similarity** to find similar anime
+- Recommends anime with similar characteristics to user's favorites
+
+### 2. Collaborative Filtering
+
+Multiple algorithms implemented and evaluated:
+
+| Algorithm | Library | Description |
+|-----------|---------|-------------|
+| SVD | scikit-surprise | Singular Value Decomposition |
+| NMF | scikit-surprise | Non-negative Matrix Factorization |
+| KNN | scikit-surprise | K-Nearest Neighbors |
+| Funk MF | TensorFlow | Funk's Matrix Factorization |
+| Regularized MF | TensorFlow | MF with L2 regularization |
+
+### 3. Association Rules (FP-Growth)
+
+- Discovers frequent patterns of anime liked together
+- Generates association rules with configurable support and confidence
+- Used for new user recommendations (cold start)
+
+## Installation
+
+### Prerequisites
+
+- Python 3.8+
+- Node.js 16+ (for API and web app)
+
+### Python Dependencies
+
+```bash
+pip install numpy pandas scikit-learn tensorflow scikit-surprise pyfpgrowth
+```
+
+### Node.js Dependencies
+
+```bash
+cd api && pnpm install
+cd ../web && pnpm install
+```
+
+## Usage
+
+### Running the Ensemble Recommender
+
+```bash
+python ensemble_model.py
+```
+
+The system will:
+1. Prompt for your user ID
+2. Check if you're an existing user or new user
+3. Generate personalized recommendations using the appropriate strategy
+
+### Training Models
+
+#### Generate Rating Matrix
+```bash
+python data/rating_matrix.py
+```
+
+#### Generate ID Mappings
+```bash
+python data/save_dict.py
+```
+
+#### Extract Content Features
+```bash
+python model/content_based.py
+```
+
+#### Train Matrix Factorization Model
+```bash
+python model/tensorflow_mf.py
+```
+
+#### Generate Association Rules
+```bash
+python model/fp_growth.py
+```
+
+#### Evaluate Collaborative Filtering Algorithms
+```bash
+python model/surprise_nmf.py
+```
+
+## File Descriptions
+
+### Data Module (`data/`)
+
+| File | Purpose |
+|------|---------|
+| `helper_func.py` | ID mapping utilities, anime name lookup, user preference retrieval |
+| `rating_matrix.py` | Converts raw ratings to user-item matrix |
+| `save_dict.py` | Creates bidirectional ID mappings |
+
+### Model Module (`model/`)
+
+| File | Purpose |
+|------|---------|
+| `content_based.py` | Extracts genre/type features, builds anime attribute matrix |
+| `content_based_recommendation.py` | Generates content-based recommendations |
+| `tensorflow_mf.py` | Trains Funk MF and Regularized MF models |
+| `surprise_nmf.py` | Evaluates SVD, NMF, KNN using cross-validation |
+| `fp_growth.py` | Mines association rules from high-rated anime patterns |
+
+### Output Files
+
+| File | Generated By | Description |
+|------|--------------|-------------|
+| `rating_matrix1000000.npy` | `rating_matrix.py` | User-item rating matrix |
+| `anime_attribute.npy` | `content_based.py` | Anime feature vectors |
+| `BestMFModel.npy` | `tensorflow_mf.py` | Best MF model predictions |
+| `ruleBase.pkl` | `fp_growth.py` | Association rules dictionary |
+| `*_old_to_new.pkl` | `save_dict.py` | Original ID to index mapping |
+| `*_new_to_old.npy` | `save_dict.py` | Index to original ID mapping |
+
+## License
+
+See [LICENSE](LICENSE) for details.
